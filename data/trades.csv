@@ -451,3 +451,4 @@ time,asset,strategy,side,price,value,pnl
 2026-11-28T13:00:00+00:00,ETH,bollinger_reversion,BUY,1641.35,874.49,
 2026-11-28T13:00:00+00:00,SOL,rsi_reversion,BUY,70.27,858.5,
 2026-11-28T13:00:00+00:00,XRP,ema_cross,SELL,0.9348,848.89,-0.0267
+2026-11-28T23:00:00+00:00,ETH,macd,BUY,1647.4,815.35,
