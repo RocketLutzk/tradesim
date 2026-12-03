@@ -565,3 +565,5 @@ time,asset,strategy,side,price,value,pnl
 2026-12-03T05:00:00+00:00,BNB,donchian_breakout,SELL,541.48,888.72,-0.0361
 2026-12-03T05:00:00+00:00,XRP,bollinger_reversion,BUY,0.9021,1016.15,
 2026-12-03T05:00:00+00:00,DOGE,ema_cross,SELL,0.05596,885.36,-0.0367
+2026-12-03T06:00:00+00:00,BNB,ema_cross,SELL,543.32,961.86,-0.0381
+2026-12-03T06:00:00+00:00,GOLD,donchian_breakout,BUY,3710.0,985.53,
