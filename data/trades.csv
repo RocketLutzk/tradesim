@@ -755,3 +755,4 @@ time,asset,strategy,side,price,value,pnl
 2026-12-10T22:00:00+00:00,DOGE,bollinger_reversion,BUY,0.04706,761.3,
 2026-12-10T23:00:00+00:00,XRP,ema_cross,SELL,0.7809,801.48,-0.037
 2026-12-10T23:00:00+00:00,OIL,bollinger_reversion,BUY,81.12000274658203,1004.98,
+2026-12-11T00:00:00+00:00,GOLD,rsi_reversion,BUY,3699.10009765625,938.8,
