@@ -778,3 +778,4 @@ time,asset,strategy,side,price,value,pnl
 2026-12-12T00:00:00+00:00,ETH,macd,BUY,1452.38,829.47,
 2026-12-12T00:00:00+00:00,XRP,macd,BUY,0.7741,905.7,
 2026-12-12T01:00:00+00:00,ETH,bollinger_reversion,SELL,1457.2,833.09,0.0269
+2026-12-13T02:00:00+00:00,DOGE,bollinger_reversion,SELL,0.04811,775.96,0.0192
