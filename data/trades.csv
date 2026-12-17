@@ -907,3 +907,6 @@ time,asset,strategy,side,price,value,pnl
 2026-12-17T10:00:00+00:00,SOL,rsi_reversion,SELL,56.82,715.05,-0.0216
 2026-12-17T10:00:00+00:00,XRP,rsi_reversion,SELL,0.7627,870.58,0.0227
 2026-12-17T10:00:00+00:00,XRP,bollinger_reversion,SELL,0.7627,918.74,-0.0026
+2026-12-17T11:00:00+00:00,BTC,bollinger_reversion,SELL,45763.13,698.99,0.0064
+2026-12-17T11:00:00+00:00,BNB,bollinger_reversion,SELL,436.8,761.54,0.0068
+2026-12-17T11:00:00+00:00,DOGE,bollinger_reversion,SELL,0.04606,784.19,0.0106
