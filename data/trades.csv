@@ -964,3 +964,4 @@ time,asset,strategy,side,price,value,pnl
 2026-12-19T03:00:00+00:00,BNB,ema_cross,BUY,451.9,961.86,
 2026-12-19T07:00:00+00:00,XRP,donchian_breakout,BUY,0.7987,965.76,
 2026-12-19T08:00:00+00:00,BTC,ema_cross,BUY,47024.46,974.23,
+2026-12-19T16:00:00+00:00,ETH,macd,SELL,1562.39,891.57,0.0387
