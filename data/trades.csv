@@ -957,3 +957,6 @@ time,asset,strategy,side,price,value,pnl
 2026-12-18T21:00:00+00:00,XRP,macd,BUY,0.7771,906.17,
 2026-12-18T21:00:00+00:00,DOGE,ema_cross,BUY,0.04813,865.08,
 2026-12-19T00:00:00+00:00,SOL,donchian_breakout,BUY,59.05,923.2,
+2026-12-19T01:00:00+00:00,BTC,rsi_reversion,SELL,47022.05,824.62,0.0341
+2026-12-19T01:00:00+00:00,BNB,donchian_breakout,BUY,452.1,771.69,
+2026-12-19T01:00:00+00:00,DOGE,donchian_breakout,BUY,0.04974,970.96,
