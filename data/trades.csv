@@ -1050,3 +1050,5 @@ time,asset,strategy,side,price,value,pnl
 2026-12-22T21:00:00+00:00,BNB,ema_cross,BUY,462.6,931.6,
 2026-12-22T21:00:00+00:00,DOGE,ema_cross,BUY,0.05141,856.04,
 2026-12-22T21:00:00+00:00,DOGE,donchian_breakout,BUY,0.05141,940.99,
+2026-12-22T22:00:00+00:00,SOL,ema_cross,BUY,61.8,891.29,
+2026-12-22T22:00:00+00:00,SOL,donchian_breakout,BUY,61.8,927.45,
