@@ -1130,3 +1130,4 @@ time,asset,strategy,side,price,value,pnl
 2026-12-26T03:00:00+00:00,SOL,rsi_reversion,BUY,59.98,753.17,
 2026-12-26T03:00:00+00:00,BNB,donchian_breakout,SELL,461.6,763.94,0.0099
 2026-12-26T03:00:00+00:00,XRP,donchian_breakout,SELL,0.8039,938.61,-0.0123
+2026-12-26T21:00:00+00:00,DOGE,ema_cross,SELL,0.04892,812.14,-0.0513
