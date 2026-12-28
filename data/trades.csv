@@ -1165,3 +1165,4 @@ time,asset,strategy,side,price,value,pnl
 2026-12-28T07:00:00+00:00,BNB,bollinger_reversion,BUY,453.9,761.54,
 2026-12-28T07:00:00+00:00,XRP,bollinger_reversion,BUY,0.7679,918.74,
 2026-12-28T07:00:00+00:00,DOGE,bollinger_reversion,BUY,0.04706,784.19,
+2026-12-28T08:00:00+00:00,SOL,ema_cross,SELL,58.66,843.47,-0.0537
