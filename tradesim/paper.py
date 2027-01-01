@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from . import data, portfolio
-from .config import ASSETS, CLASS_NAMES, COSTS, START_CAPITAL
+from .config import ASSETS, CLASS_NAMES, COSTS, START_CAPITAL, VERSION
 from .strategies import STRATEGIES, signal
 
 STATE = Path("docs/data/paper.json")
@@ -30,10 +30,28 @@ def _backtest():
     return json.loads(BACKTEST.read_text()) if BACKTEST.exists() else {"assets": []}
 
 
+ARCHIVE = [STATE, TRADES_CSV, portfolio.STATE, portfolio.TRADES_CSV]
+
+
+def _archive_old_version():
+    """Нова версія бота → результати старої переносяться в archive/, експеримент стартує з нуля."""
+    if not STATE.exists():
+        return
+    old = json.loads(STATE.read_text()).get("version", 1)
+    if old == VERSION:
+        return
+    for f in ARCHIVE:
+        if f.exists():
+            dest = f.parent / "archive" / f"v{old}_{f.name}"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            f.replace(dest)
+    print(f"Результати версії {old} перенесено в архів, стартує версія {VERSION}")
+
+
 def _load_state():
     if STATE.exists():
         return json.loads(STATE.read_text())
-    return {"started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    return {"version": VERSION, "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "capital": START_CAPITAL, "accounts": {}, "assets": {}, "trades": []}
 
 
@@ -48,8 +66,12 @@ def _log(trade):
 
 
 def main():
-    st = _load_state()
     bt = _backtest()
+    if bt.get("version", 1) != VERSION:
+        print(f"Чекаю на бектест версії {VERSION} (зараз є версії {bt.get('version', 1)}), торгівлю пропущено")
+        return
+    _archive_old_version()
+    st = _load_state()
     params_map = {(a["asset"], s["key"]): s["live_params"] for a in bt["assets"] for s in a["strategies"]}
     now = datetime.now(timezone.utc)
     now_ms = int(now.timestamp() * 1000)

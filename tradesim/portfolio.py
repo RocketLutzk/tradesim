@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .config import ASSETS, CLASS_NAMES, COSTS
+from .config import ASSETS, CLASS_NAMES, COSTS, VERSION
 from .strategies import STRATEGIES, signal
 
 STATE = Path("docs/data/portfolio.json")
@@ -56,7 +56,7 @@ def step(market: dict, bt: dict, now):
     if STATE.exists():
         st = json.loads(STATE.read_text())
     else:
-        st = {"started": when, "deposit": DEPOSIT, "cash": DEPOSIT, "positions": {}, "armed": {},
+        st = {"version": VERSION, "started": when, "deposit": DEPOSIT, "cash": DEPOSIT, "positions": {}, "armed": {},
               "trades": [], "history": [], "fees": 0.0, "closed": 0, "wins": 0, "day": None}
 
     selected = {f"{a['asset']}|{s['key']}": s["live_params"]

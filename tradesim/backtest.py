@@ -1,18 +1,16 @@
-"""Бектест з чесною перевіркою.
+"""Бектест з чесною перевіркою (версія 2).
 
-1. Walk-forward. Перші 40% історії — лише для навчання. Решта 60% ділиться на 4 відрізки.
-   Перед кожним відрізком параметри стратегії підбираються на ВСІЙ попередній історії,
-   а потім стратегія торгує на відрізку, якого вона не бачила. Чотири відрізки склеюються
-   в один результат «поза вибіркою».
-2. Тест на везіння. Угоди стратегії (ті самі тривалості, та сама кількість) розкидаються
-   по тому самому періоду у випадковому порядку 1000 разів. Показник «краща за X% випадкових»
-   каже, чи вміє стратегія вибирати момент, чи їй просто пощастило / ринок ріс.
-3. Групи «клас активів × стратегія»: кандидат (працює на більшості активів класу) або
-   мертва (не заробила на жодному). Кандидатами торгує портфель «один депозит».
-Для паперової торгівлі параметри перепідбираються на всій історії.
+1. Walk-forward зі спільними для всіх активів датами. Перші 40% періоду — лише навчання,
+   решта 60% — 4 відрізки. Перед кожним відрізком параметри стратегії підбираються лише
+   на попередній історії, потім стратегія торгує на відрізку, якого не бачила.
+2. Тест на везіння: угоди стратегії, розкидані у випадковому порядку 1000 разів.
+3. Відбір груп «клас × стратегія» одним правилом (SELECT_*). Для портфеля на відрізку k
+   правило бачить лише результати відрізків до k — так само, як бачив би його бот наживо.
+4. Бектест усього портфеля «один депозит» на відрізках 2–4 (portfolio_bt.py): той самий
+   розмір позицій, стоп-лоси і денний ліміт, що й у паперовій торгівлі.
+Для паперової торгівлі параметри і відбір рахуються на всій історії.
 """
 import json
-import math
 import time
 import zlib
 from datetime import datetime, timezone
@@ -21,18 +19,21 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import data
-from .config import ASSETS, CLASS_NAMES, COSTS
+from . import data, portfolio_bt
+from .config import ASSETS, CLASS_NAMES, COSTS, VERSION
 from .engine import curve, metrics, simulate
 from .strategies import STRATEGIES, signal
 
 OUT = Path("docs/data/backtest.json")
 MIN_TRADES = 8
-TRAIN0 = 0.40            # частка історії лише для навчання
+TRAIN0 = 0.40            # частка періоду лише для навчання
 FOLDS = 4                # відрізків поза вибіркою
 LUCK_SIMS = 1000
-CANDIDATE_LUCK = 0.80    # група-кандидат: у середньому краща за 80% випадкових
 LUCKY = 0.95             # окрема комбінація «пройшла тест на везіння»
+# Правило відбору групи (однакове для бектесту портфеля і для торгівлі наживо)
+SELECT_MIN_SHARE = 0.6   # прибуткова щонайменше на 60% активів класу
+SELECT_MIN_LUCK = 0.6    # у середньому краща за 60% випадкових двійників
+# середній результат по активах групи має бути > 0
 
 
 def _pick(df, key, cost):
@@ -48,6 +49,8 @@ def _pick(df, key, cost):
 
 def luck(sim: pd.DataFrame, cost: float, seed: int):
     """Частка випадкових стратегій (ті самі угоди в іншому порядку), які стратегія обігнала."""
+    if len(sim) < 50:
+        return None
     pos = sim["pos"].to_numpy()
     nxt = sim["close"].pct_change().shift(-1).fillna(0.0).to_numpy()
     edges = np.flatnonzero(np.diff(pos)) + 1
@@ -56,7 +59,7 @@ def luck(sim: pd.DataFrame, cost: float, seed: int):
     ones, zeros = lengths[values == 1], lengths[values == 0]
     if len(ones) < 3 or len(zeros) < 2:
         return None
-    real = float(sim["equity"].iloc[-1] - 1)
+    real = float(np.exp(np.log1p(sim["ret"].to_numpy()).sum()) - 1)
     rng = np.random.default_rng(seed)
     first = values[0]
     a, b = (ones, zeros) if first == 1 else (zeros, ones)
@@ -74,102 +77,148 @@ def luck(sim: pd.DataFrame, cost: float, seed: int):
     return round(int(worse) / LUCK_SIMS, 3)
 
 
-def run_asset(asset: str) -> dict:
+def run_asset(asset: str, df: pd.DataFrame, edges: list):
+    """Walk-forward для одного активу. Повертає (звіт для JSON, позиції walk-forward по стратегіях)."""
     cls, name, _, _ = ASSETS[asset]
     cost = COSTS[cls]
-    df = data.load(asset)
-    if len(df) < 1500:
-        raise RuntimeError(f"замало даних ({len(df)} свічок)")
-    n = len(df)
-    bounds = [int(n * (TRAIN0 + (1 - TRAIN0) * k / FOLDS)) for k in range(FOLDS + 1)]
-    bounds[-1] = n
-    oos = df.iloc[bounds[0]:]
+    bounds = [int(df.index.searchsorted(e)) for e in edges]
+    bounds[-1] = len(df)
+    b0 = bounds[0]
+    oos = df.iloc[b0:]
     bh = simulate(oos, pd.Series(1.0, index=oos.index), cost)
 
-    def fold_ret(sim, k):
-        part = sim["ret"].iloc[bounds[k] - bounds[0]:bounds[k + 1] - bounds[0]]
-        return float((1 + part).prod() - 1)
+    def part(sim, k0, k1):
+        return sim.iloc[bounds[k0] - b0:bounds[k1] - b0]
 
-    bh_folds = [fold_ret(bh, k) for k in range(FOLDS)]
+    def ret(sim):
+        return float((1 + sim["ret"]).prod() - 1) if len(sim) else 0.0
+
     res = {
         "asset": asset, "name": name, "class": cls, "class_name": CLASS_NAMES[cls], "cost": cost,
-        "bars": n,
-        "from": df.index[0].isoformat(), "split": oos.index[0].isoformat(), "to": df.index[-1].isoformat(),
-        "fold_starts": [df.index[b].isoformat() for b in bounds[:-1]],
-        "buy_hold": {"test": metrics(bh, cost), "folds": [round(x, 4) for x in bh_folds], "curve": curve(bh)},
+        "bars": len(df), "from": df.index[0].isoformat(), "split": oos.index[0].isoformat(),
+        "to": df.index[-1].isoformat(),
+        "buy_hold": {"test": metrics(bh, cost), "folds": [round(ret(part(bh, k, k + 1)), 4) for k in range(FOLDS)],
+                     "curve": curve(bh)},
         "strategies": [],
     }
+    positions = {}
+    seed = zlib.crc32(f"{asset}".encode())
     for key, spec in STRATEGIES.items():
         pos = pd.Series(0.0, index=df.index)
+        fold_params = []
         for k in range(FOLDS):
             params = _pick(df.iloc[:bounds[k]], key, cost)
+            fold_params.append(params)
             # Індикатори рахуються на всій історії («розігріті»), але беруть лише минулі дані
             pos.iloc[bounds[k]:bounds[k + 1]] = signal(key, df, params).iloc[bounds[k]:bounds[k + 1]]
+        positions[key] = pos
         sim = simulate(oos, pos.loc[oos.index], cost)
         m = metrics(sim, cost)
-        folds = [fold_ret(sim, k) for k in range(FOLDS)]
+        folds = [ret(part(sim, k, k + 1)) for k in range(FOLDS)]
+        # Результат і везіння «на момент перед відрізком k» — лише для відбору в портфельному бектесті
+        prior = [None] + [{"ret": ret(part(sim, 0, k)), "luck": luck(part(sim, 0, k), cost, seed + k)}
+                          for k in range(1, FOLDS)]
         res["strategies"].append({
             "key": key, "name": spec["name"],
             "live_params": _pick(df, key, cost),
+            "fold_params": fold_params,
             "test": m,
             "folds": [round(x, 4) for x in folds],
             "folds_pos": sum(x > 0 for x in folds),
-            "folds_beat": sum(x > y for x, y in zip(folds, bh_folds)),
-            "luck": luck(sim, cost, zlib.crc32(f"{asset}|{key}".encode())),
+            "folds_beat": sum(x > y for x, y in zip(folds, res["buy_hold"]["folds"])),
+            "luck": luck(sim, cost, seed),
+            "prior": prior,
             "beats_buy_hold": m["return"] > res["buy_hold"]["test"]["return"],
             "curve": curve(sim),
         })
-    return res
+    return res, positions
 
 
-def _groups(results):
-    """Зведення «клас × стратегія» і позначки dead / selected на кожній комбінації."""
+def select(stats):
+    """Правило відбору групи. stats: список {"ret", "luck"} по активах групи."""
+    if len(stats) < 2:
+        return False
+    rets = [s["ret"] for s in stats]
+    lucks = [s["luck"] for s in stats if s["luck"] is not None]
+    return (float(np.mean(rets)) > 0
+            and sum(r > 0 for r in rets) >= SELECT_MIN_SHARE * len(rets)
+            and bool(lucks) and float(np.mean(lucks)) >= SELECT_MIN_LUCK)
+
+
+def _by_group(results):
     by = {}
     for r in results:
         for s in r["strategies"]:
-            by.setdefault((r["class"], s["key"]), []).append(s)
-    groups = []
-    for (cls, key), xs in by.items():
-        lucks = [x["luck"] for x in xs if x["luck"] is not None]
-        profitable = sum(x["test"]["return"] > 0 for x in xs)
-        avg_luck = float(np.mean(lucks)) if lucks else None
-        if profitable == 0:
-            status = "dead"
-        elif (len(xs) >= 2 and profitable >= math.ceil(len(xs) * 2 / 3)
-              and avg_luck is not None and avg_luck >= CANDIDATE_LUCK):
-            status = "candidate"
-        else:
-            status = "neutral"
-        for x in xs:
-            x["dead"] = status == "dead"
-            x["selected"] = status == "candidate"
+            by.setdefault((r["class"], s["key"]), []).append((r["asset"], s))
+    return by
+
+
+def _groups(results):
+    """Зведення «клас × стратегія», позначки dead / selected і відбір по відрізках для портфеля."""
+    groups, fold_selection = [], {k: [] for k in range(1, FOLDS)}
+    for (cls, key), items in _by_group(results).items():
+        xs = [s for _, s in items]
+        full = [{"ret": s["test"]["return"], "luck": s["luck"]} for s in xs]
+        profitable = sum(s["test"]["return"] > 0 for s in xs)
+        lucks = [s["luck"] for s in xs if s["luck"] is not None]
+        status = "candidate" if select(full) else "dead" if profitable == 0 else "neutral"
+        for s in xs:
+            s["dead"] = status == "dead"
+            s["selected"] = status == "candidate"
+        picked_folds = []
+        for k in range(1, FOLDS):
+            if select([s["prior"][k] for s in xs]):
+                picked_folds.append(k + 1)
+                fold_selection[k] += [(a, key) for a, _ in items]
         groups.append({
             "class": cls, "class_name": CLASS_NAMES[cls], "strategy": key, "name": STRATEGIES[key]["name"],
-            "n": len(xs), "profitable": profitable, "beat": sum(x["beats_buy_hold"] for x in xs),
-            "avg_return": round(float(np.mean([x["test"]["return"] for x in xs])), 4),
-            "avg_luck": round(avg_luck, 3) if avg_luck is not None else None,
-            "status": status,
+            "n": len(xs), "profitable": profitable, "beat": sum(s["beats_buy_hold"] for s in xs),
+            "avg_return": round(float(np.mean([s["test"]["return"] for s in xs])), 4),
+            "avg_luck": round(float(np.mean(lucks)), 3) if lucks else None,
+            "status": status, "traded_in_folds": picked_folds,
         })
-    return groups
+    return groups, fold_selection
 
 
 def main():
-    results, errors = [], {}
+    frames, errors = {}, {}
     for asset in ASSETS:
-        t = time.time()
-        print(f"▶ {asset}")
         try:
-            r = run_asset(asset)
-            results.append(r)
-            best = max(r["strategies"], key=lambda s: s["test"]["return"])
-            print(f"  {r['bars']} свічок, поза вибіркою: купив-і-тримав {r['buy_hold']['test']['return']:+.1%}, "
-                  f"найкраща {best['key']} {best['test']['return']:+.1%} "
-                  f"(краща за {best['luck']} випадкових) ({time.time() - t:.0f}с)")
+            df = data.load(asset)
+            if len(df) < 1500:
+                raise RuntimeError(f"замало даних ({len(df)} свічок)")
+            frames[asset] = df
+            print(f"▼ {asset}: {len(df)} свічок {df.index[0]:%Y-%m-%d} → {df.index[-1]:%Y-%m-%d}")
         except Exception as e:
             errors[asset] = str(e)
-            print(f"  ✗ {e}")
+            print(f"✗ {asset}: {e}")
 
-    groups = _groups(results)
+    start = max(df.index[0] for df in frames.values())
+    end = max(df.index[-1] for df in frames.values()) + pd.Timedelta(hours=1)
+    edges = [start + (end - start) * (TRAIN0 + (1 - TRAIN0) * k / FOLDS) for k in range(FOLDS + 1)]
+    print(f"Навчання з {start:%Y-%m-%d}, відрізки: " + ", ".join(f"{e:%Y-%m-%d}" for e in edges))
+
+    results, positions = [], {}
+    for asset, df in frames.items():
+        t = time.time()
+        try:
+            r, pos = run_asset(asset, df, edges)
+            results.append(r)
+            positions[asset] = pos
+            best = max(r["strategies"], key=lambda s: s["test"]["return"])
+            print(f"▶ {asset}: купив-і-тримав {r['buy_hold']['test']['return']:+.1%}, "
+                  f"найкраща {best['key']} {best['test']['return']:+.1%} (везіння {best['luck']}) "
+                  f"({time.time() - t:.0f}с)")
+        except Exception as e:
+            errors[asset] = str(e)
+            print(f"✗ {asset}: {e}")
+
+    groups, fold_selection = _groups(results)
+    print("\nВідбір по відрізках (лише з минулих даних):")
+    for k, sel in fold_selection.items():
+        print(f"  відрізок {k + 1}: {sorted({(ASSETS[a][0], s) for a, s in sel}) or 'нічого'}")
+    port = portfolio_bt.run(frames, positions, fold_selection, edges)
+
     combos = [s for r in results for s in r["strategies"]]
     summary = {
         "combos": len(combos),
@@ -180,15 +229,22 @@ def main():
         "candidates": sum(g["status"] == "candidate" for g in groups),
         "dead": sum(g["status"] == "dead" for g in groups),
     }
+    for s in combos:
+        s.pop("prior", None)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
+        "version": VERSION,
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "train0": TRAIN0, "folds": FOLDS, "luck_sims": LUCK_SIMS, "lucky": LUCKY,
-        "candidate_luck": CANDIDATE_LUCK,
-        "summary": summary, "groups": groups, "errors": errors, "assets": results,
+        "fold_edges": [e.isoformat() for e in edges],
+        "select_rule": {"min_share": SELECT_MIN_SHARE, "min_luck": SELECT_MIN_LUCK},
+        "summary": summary, "groups": groups, "portfolio": port, "errors": errors, "assets": results,
     }, ensure_ascii=False, separators=(",", ":"), default=float))
     print(f"\nГотово: {summary}. Помилки: {list(errors) or 'немає'}")
     for g in groups:
-        if g["status"] != "neutral":
-            print(f"  {g['status']:9} {g['class']:11} {g['strategy']:20} у плюсі {g['profitable']}/{g['n']}, "
-                  f"сер. {g['avg_return']:+.1%}, везіння {g['avg_luck']}")
+        print(f"  {g['status']:9} {g['class']:11} {g['strategy']:20} у плюсі {g['profitable']}/{g['n']}, "
+              f"сер. {g['avg_return']:+.1%}, везіння {g['avg_luck']}, у портфелі на відрізках {g['traded_in_folds']}")
+    m = port["metrics"]
+    print(f"\nПОРТФЕЛЬ (відрізки 2–4): {m['return']:+.2%}, просадка {m['max_dd']:.2%}, угод {m['trades']}, "
+          f"виграшних {m['win_rate']}, комісії ${m['fees']:.0f}; SPY {port['benchmarks']['spy']:+.2%}, "
+          f"усі активи порівну {port['benchmarks']['equal']:+.2%}")
