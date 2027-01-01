@@ -35,14 +35,16 @@ ARCHIVE = [STATE, TRADES_CSV, portfolio.STATE, portfolio.TRADES_CSV]
 
 def _archive_old_version():
     """Нова версія бота → результати старої переносяться в archive/, експеримент стартує з нуля."""
-    if not STATE.exists():
+    versions = [json.loads(f.read_text()).get("version", 1) for f in (STATE, portfolio.STATE) if f.exists()]
+    if not versions or all(v == VERSION for v in versions):
         return
-    old = json.loads(STATE.read_text()).get("version", 1)
-    if old == VERSION:
-        return
+    old = min(versions)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
     for f in ARCHIVE:
         if f.exists():
             dest = f.parent / "archive" / f"v{old}_{f.name}"
+            if dest.exists():                      # ніколи не перезаписуємо старий архів
+                dest = dest.with_name(f"v{old}_{stamp}_{f.name}")
             dest.parent.mkdir(parents=True, exist_ok=True)
             f.replace(dest)
     print(f"Результати версії {old} перенесено в архів, стартує версія {VERSION}")
@@ -105,7 +107,7 @@ def main():
             acc["params"] = params
             acc.setdefault("slip", 0.0)
 
-            if acc["last_bar"] != bar:
+            if not acc["last_bar"] or pd.Timestamp(bar) > pd.Timestamp(acc["last_bar"]):
                 pos = signal(key, df, params)
                 # Усі свічки, що закрились з минулого запуску (на першому запуску — лише остання)
                 todo = pos[pos.index > pd.Timestamp(acc["last_bar"])] if acc["last_bar"] else pos.iloc[-1:]
@@ -138,7 +140,8 @@ def main():
                              "value": round(acc["cash"], 2), "pnl": round(pnl, 4)}
                         st["trades"].append(t); _log(t); n_trades += 1
                         acc["units"], acc["entry_price"], acc["entry_time"] = 0.0, None, None
-                acc["last_bar"] = bar
+                if not acc["last_bar"] or pd.Timestamp(bar) > pd.Timestamp(acc["last_bar"]):
+                    acc["last_bar"] = bar
 
             acc["equity"] = round(acc["cash"] + acc["units"] * price, 2)
             acc["return"] = round(acc["equity"] / START_CAPITAL - 1, 4)

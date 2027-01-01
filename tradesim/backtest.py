@@ -218,6 +218,11 @@ def main():
     for k, sel in fold_selection.items():
         print(f"  відрізок {k + 1}: {sorted({(ASSETS[a][0], s) for a, s in sel}) or 'нічого'}")
     port = portfolio_bt.run(frames, positions, fold_selection, edges)
+    # Для чесності: той самий портфель із тісним стопом 2.5, з яким бот стартував у версії 2.
+    # Широкий стоп обрано ПІСЛЯ того, як ми побачили цей результат, тож він частково підігнаний.
+    tight = portfolio_bt.run(frames, positions, fold_selection, edges, stop_atr=2.5)
+    port["variants"] = [{"label": "тісний стоп-лос (2.5 × розмах)", "metrics": tight["metrics"],
+                         "exit_reasons": tight["exit_reasons"]}]
 
     combos = [s for r in results for s in r["strategies"]]
     summary = {
@@ -248,3 +253,5 @@ def main():
     print(f"\nПОРТФЕЛЬ (відрізки 2–4): {m['return']:+.2%}, просадка {m['max_dd']:.2%}, угод {m['trades']}, "
           f"виграшних {m['win_rate']}, комісії ${m['fees']:.0f}; SPY {port['benchmarks']['spy']:+.2%}, "
           f"усі активи порівну {port['benchmarks']['equal']:+.2%}")
+    t = port["variants"][0]["metrics"]
+    print(f"  з тісним стопом 2.5: {t['return']:+.2%}, просадка {t['max_dd']:.2%}, угод {t['trades']}")

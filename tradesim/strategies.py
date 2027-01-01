@@ -30,12 +30,16 @@ def _rsi(close, n=14):
 @njit(cache=True)
 def _loop(entry, exit_, max_hold):
     out = np.zeros(len(entry))
-    pos, held = 0, 0
+    pos, held, blocked = 0, 0, False
     for i in range(len(entry)):
         if pos == 1:
             held += 1
-            if exit_[i] or (max_hold > 0 and held >= max_hold):
+            if exit_[i]:
                 pos = 0
+            elif max_hold > 0 and held >= max_hold:
+                pos, blocked = 0, True     # вийшли за часом — чекаємо, поки умова входу зникне
+        elif blocked:
+            blocked = bool(entry[i])
         elif entry[i] and not exit_[i]:
             pos, held = 1, 0
         out[i] = pos

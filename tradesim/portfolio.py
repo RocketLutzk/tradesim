@@ -6,7 +6,9 @@
 * Угоди — за поточною ринковою ціною на момент запуску і лише коли ринок відкритий.
 * Ризик на угоду RISK від депозиту: розмір позиції рахується від відстані до стоп-лосу
   (STOP_ATR × середній годинний розмах ціни), але не більше MAX_POS депозиту.
-* Стоп-лос на кожній позиції. Після стопу новий вхід — лише за новим сигналом.
+* Стоп-лос на кожній позиції — широкий, аварійний. Стратегії відскоку купують просадку,
+  і тісний стоп (2.5 × розмах) закривав 42% угод на самому дні: у бектесті v2 це дало −15%.
+  Після стопу новий вхід — лише за новим сигналом.
 * Денний ліміт збитку DAY_LIMIT: усе закривається, до наступного дня (UTC) нових угод немає.
 * Входить лише за свіжим сигналом, а не в угоду, що вже триває.
 """
@@ -24,7 +26,7 @@ TRADES_CSV = Path("data/portfolio_trades.csv")
 DEPOSIT = 10_000.0
 RISK = 0.01
 ATR_N = 24
-STOP_ATR = 2.5
+STOP_ATR = 10.0   # лише аварійний стоп: тісний стоп (2.5) вибивав стратегії відскоку на самому дні
 MAX_POS = 0.15
 DAY_LIMIT = 0.03
 MIN_ORDER = 20.0
@@ -88,7 +90,7 @@ def step(market: dict, bt: dict, now):
         if p["asset"] not in market:
             continue
         df, live, tradable = market[p["asset"]]
-        since = max(pd.Timestamp(p["entry_time"]), pd.Timestamp(p["checked"]))
+        since = pd.Timestamp(p["checked"])     # остання закрита свічка, вже перевірена (або остання перед входом)
         hit = None
         for ts, bar in df[df.index > since].iterrows():
             if bar["low"] <= p["stop"]:
@@ -96,7 +98,7 @@ def step(market: dict, bt: dict, now):
                 break
         if hit is None and tradable and live <= p["stop"]:
             hit = live
-        p["checked"] = df.index[-1].isoformat()
+        p["checked"] = max(pd.Timestamp(p["checked"]), df.index[-1]).isoformat()   # ніколи не назад
         p["last_price"] = live
         if hit is not None:
             sell(pid, hit, "stop")
@@ -111,7 +113,10 @@ def step(market: dict, bt: dict, now):
         st["day"]["halted"] = True
     halted = st["day"]["halted"]
 
-    # 3. Сигнали
+    # 3. Сигнали. Стратегія, якої немає у відборі, після повернення входить лише за свіжим сигналом
+    for pid in list(st["armed"]):
+        if pid not in selected and pid not in st["positions"]:
+            st["armed"][pid] = False
     for pid in sorted(set(selected) | set(st["positions"])):
         asset, key = pid.split("|")
         if asset not in market:
@@ -137,7 +142,7 @@ def step(market: dict, bt: dict, now):
             st["fees"] += fee
             st["positions"][pid] = {
                 "asset": asset, "strategy": key, "units": (size - fee) / live, "entry_price": live,
-                "entry_time": when, "checked": when, "stop": live * (1 - stop_dist),
+                "entry_time": when, "checked": df.index[-1].isoformat(), "stop": live * (1 - stop_dist),
                 "cost_basis": size, "last_price": live}
             st["armed"][pid] = False
             t = {"time": when, "asset": asset, "strategy": key, "side": "BUY", "reason": REASONS["signal"],

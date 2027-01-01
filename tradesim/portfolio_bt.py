@@ -25,7 +25,7 @@ def _atr(df):
     return tr.rolling(ATR_N).mean()
 
 
-def run(frames: dict, positions: dict, fold_selection: dict, edges: list) -> dict:
+def run(frames: dict, positions: dict, fold_selection: dict, edges: list, stop_atr: float = STOP_ATR) -> dict:
     t0, t_end = edges[1], edges[-1]
     A = {}
     for a, df in frames.items():
@@ -83,6 +83,7 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list) -> dic
             for key in STRATEGIES:
                 pid = (a, key)
                 if pid not in selected and pid not in posn:
+                    armed[pid] = False
                     continue
                 sig = d["pos"][key][i] if pid in selected else 0.0
                 if sig == 0:
@@ -94,7 +95,7 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list) -> dic
                     atr = d["atr"][i]
                     if not np.isfinite(atr) or atr <= 0:
                         continue
-                    stop_dist = STOP_ATR * atr / c
+                    stop_dist = stop_atr * atr / c
                     if not 0 < stop_dist < 1:
                         continue
                     eq = equity()
@@ -141,7 +142,7 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list) -> dic
         reasons[t["reason"]] = reasons.get(t["reason"], 0) + 1
     return {
         "from": t0.isoformat(), "to": t_end.isoformat(), "deposit": DEPOSIT,
-        "rules": {"risk": RISK, "stop_atr": STOP_ATR, "atr_n": ATR_N, "max_pos": MAX_POS, "day_limit": DAY_LIMIT},
+        "rules": {"risk": RISK, "stop_atr": stop_atr, "atr_n": ATR_N, "max_pos": MAX_POS, "day_limit": DAY_LIMIT},
         "selection": {str(k + 1): sorted(f"{a}|{s}" for a, s in v) for k, v in fold_selection.items()},
         "metrics": {
             "return": round(float(total), 4),

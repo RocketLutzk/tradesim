@@ -223,7 +223,9 @@ function showPb(p) {
     return `відрізок ${k}: ${g.length ? g.map(s => (BT && BT.assets[0].strategies.find(x => x.key === s) || {name:s}).name).join(", ") : "нічого (сидів у грошах)"}`;
   }).join("; ");
   const cl = Object.entries(p.by_class).map(([c, x]) => `${c}: ${x.trades} угод, ${signed(x.pnl_usd)}`).join("; ");
-  $("pb-note").innerHTML = `<b>${m.return > 0 && m.return > (b.spy ?? -1) ? "Бот заробив більше, ніж просте тримання SPY." : m.return > 0 ? "Бот заробив, але менше, ніж просте тримання SPY." : "Бот на історії не заробив."}</b> Чим торгував: ${sel}.` + (cl ? ` По класах: ${cl}.` : "");
+  const vr = (p.variants || []).map(v => `${v.label}: ${pct(v.metrics.return, 1)}, просадка ${pct(v.metrics.max_dd, 1)}`).join("; ");
+  $("pb-note").innerHTML = `<b>${m.return > 0 && m.return > (b.spy ?? -1) ? "Бот заробив більше, ніж просте тримання SPY." : m.return > 0 ? "Бот заробив, але менше, ніж просте тримання SPY." : "Бот на історії не заробив."}</b> Чим торгував: ${sel}.` + (cl ? ` По класах: ${cl}.` : "") +
+    (vr ? `<br><span class="muted">Стоп-лос ${p.rules.stop_atr} × середній годинний розмах ціни. Для порівняння, ${vr}. Широкий стоп обрано після того, як ми побачили результат тісного, тож цей результат частково підігнаний — остаточно покаже торгівля наживо.</span>` : "");
   lineChart("pb-chart", [
     {label:"Бот (один депозит), $", data:p.curve.map(([x,y]) => ({x,y})), borderColor:COLORS[0]},
     {label:"SPY на ту саму суму, $", data:p.spy_curve.map(([x,y]) => ({x,y})), borderColor:"#8b93a3", borderDash:[5,4]},
