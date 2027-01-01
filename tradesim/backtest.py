@@ -220,9 +220,15 @@ def main():
     port = portfolio_bt.run(frames, positions, fold_selection, edges)
     # Для чесності: той самий портфель із тісним стопом 2.5, з яким бот стартував у версії 2.
     # Широкий стоп обрано ПІСЛЯ того, як ми побачили цей результат, тож він частково підігнаний.
-    tight = portfolio_bt.run(frames, positions, fold_selection, edges, stop_atr=2.5)
-    port["variants"] = [{"label": "тісний стоп-лос (2.5 × розмах)", "metrics": tight["metrics"],
-                         "exit_reasons": tight["exit_reasons"]}]
+    # Для чесності: ті самі стратегії з правилами, які ми пробували раніше на цій самій історії.
+    # Поточні правила обрано ПІСЛЯ того, як ми побачили ці результати, тож вони частково підігнані.
+    base = {"stop_pct": None, "risk": 0.01, "max_pos": 0.15, "day_limit": 0.03, "liquidate_on_limit": True}
+    port["variants"] = []
+    for label, extra in [("перша версія правил: тісний стоп 2.5 × розмах, продаж усього при денному ліміті",
+                          {"stop_atr": 2.5}),
+                         ("друга версія: стоп 10 × розмах, продаж усього при денному ліміті", {"stop_atr": 10.0})]:
+        v = portfolio_bt.run(frames, positions, fold_selection, edges, rules={**base, **extra})
+        port["variants"].append({"label": label, "metrics": v["metrics"], "exit_reasons": v["exit_reasons"]})
 
     combos = [s for r in results for s in r["strategies"]]
     summary = {
@@ -253,5 +259,6 @@ def main():
     print(f"\nПОРТФЕЛЬ (відрізки 2–4): {m['return']:+.2%}, просадка {m['max_dd']:.2%}, угод {m['trades']}, "
           f"виграшних {m['win_rate']}, комісії ${m['fees']:.0f}; SPY {port['benchmarks']['spy']:+.2%}, "
           f"усі активи порівну {port['benchmarks']['equal']:+.2%}")
-    t = port["variants"][0]["metrics"]
-    print(f"  з тісним стопом 2.5: {t['return']:+.2%}, просадка {t['max_dd']:.2%}, угод {t['trades']}")
+    for v in port["variants"]:
+        t = v["metrics"]
+        print(f"  {v['label']}: {t['return']:+.2%}, просадка {t['max_dd']:.2%}, угод {t['trades']}")

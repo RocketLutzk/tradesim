@@ -1,8 +1,8 @@
 """Бектест портфеля «один депозит» на історії — головна відповідь на питання «чи заробляє».
 
-Правила ті самі, що в паперовій торгівлі (portfolio.py): один депозит, ризик RISK на угоду,
-стоп-лос STOP_ATR × середній годинний розмах, не більше MAX_POS депозиту в позиції, денний
-ліміт збитку, вхід лише за свіжим сигналом. Відрізняється лише виконання: угоди за ціною
+Правила ті самі, що в паперовій торгівлі (portfolio.py, RULES): один депозит, фіксована
+частка на позицію, аварійний стоп-лос, денний ліміт збитку, вхід лише за свіжим сигналом.
+Можна прогнати й з іншими правилами (rules=...), щоб показати варіанти. Відрізняється лише виконання: угоди за ціною
 закриття свічки (наживо — за поточною ціною через кілька хвилин).
 
 Чесність: на відрізку k портфель торгує лише групами, відібраними за результатами відрізків
@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .config import ASSETS, CLASS_NAMES, COSTS
-from .portfolio import ATR_N, DAY_LIMIT, DEPOSIT, MAX_POS, MIN_ORDER, RISK, STOP_ATR
+from .portfolio import ATR_N, DEPOSIT, MIN_ORDER, RULES, position_size, stop_distance
 from .strategies import STRATEGIES
 
 
@@ -25,7 +25,7 @@ def _atr(df):
     return tr.rolling(ATR_N).mean()
 
 
-def run(frames: dict, positions: dict, fold_selection: dict, edges: list, stop_atr: float = STOP_ATR) -> dict:
+def run(frames: dict, positions: dict, fold_selection: dict, edges: list, rules: dict = RULES) -> dict:
     t0, t_end = edges[1], edges[-1]
     A = {}
     for a, df in frames.items():
@@ -74,7 +74,7 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list, stop_a
                     armed[pid] = False
             last[a] = d["c"][i]
         # 2. денний ліміт
-        if not halted and equity() <= day_start * (1 - DAY_LIMIT):
+        if not halted and equity() <= day_start * (1 - rules["day_limit"]):
             halted = True
         # 3. сигнали
         for _, a, i in grp:
@@ -89,17 +89,17 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list, stop_a
                 if sig == 0:
                     armed[pid] = True
                 if pid in posn:
-                    if sig == 0 or halted:
+                    if sig == 0 or (halted and rules["liquidate_on_limit"]):
                         sell(pid, c, ts, "limit" if halted and sig == 1 else "signal" if pid in selected else "dropped")
                 elif sig == 1 and armed.get(pid) and not halted:
                     atr = d["atr"][i]
                     if not np.isfinite(atr) or atr <= 0:
                         continue
-                    stop_dist = stop_atr * atr / c
+                    stop_dist = stop_distance(atr, c, rules)
                     if not 0 < stop_dist < 1:
                         continue
                     eq = equity()
-                    size = min(eq * RISK / stop_dist, eq * MAX_POS, st["cash"])
+                    size = position_size(eq, st["cash"], stop_dist, rules)
                     if size < MIN_ORDER:
                         continue
                     fee = size * d["cost"]
@@ -142,7 +142,7 @@ def run(frames: dict, positions: dict, fold_selection: dict, edges: list, stop_a
         reasons[t["reason"]] = reasons.get(t["reason"], 0) + 1
     return {
         "from": t0.isoformat(), "to": t_end.isoformat(), "deposit": DEPOSIT,
-        "rules": {"risk": RISK, "stop_atr": stop_atr, "atr_n": ATR_N, "max_pos": MAX_POS, "day_limit": DAY_LIMIT},
+        "rules": rules,
         "selection": {str(k + 1): sorted(f"{a}|{s}" for a, s in v) for k, v in fold_selection.items()},
         "metrics": {
             "return": round(float(total), 4),

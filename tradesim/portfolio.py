@@ -4,12 +4,14 @@
 * Торгує лише групами-кандидатами з бектесту («клас × стратегія», що працює на більшості
   активів класу і пройшла тест на везіння).
 * Угоди — за поточною ринковою ціною на момент запуску і лише коли ринок відкритий.
-* Ризик на угоду RISK від депозиту: розмір позиції рахується від відстані до стоп-лосу
-  (STOP_ATR × середній годинний розмах ціни), але не більше MAX_POS депозиту.
-* Стоп-лос на кожній позиції — широкий, аварійний. Стратегії відскоку купують просадку,
-  і тісний стоп (2.5 × розмах) закривав 42% угод на самому дні: у бектесті v2 це дало −15%.
+* Кожна позиція — фіксована частка депозиту (RULES["max_pos"]), тобто портфель — це просто
+  набір перевірених окремо стратегій, що ділять один депозит.
+* Стоп-лос лише аварійний: −15% від ціни входу. Стратегії відскоку купують просадку, і
+  будь-який ближчий стоп продає на самому дні. У бектесті v2 тісний стоп дав −16%, стоп
+  10 × розмах разом із примусовим продажем при денному ліміті — −8% (див. варіанти в бектесті).
   Після стопу новий вхід — лише за новим сигналом.
-* Денний ліміт збитку DAY_LIMIT: усе закривається, до наступного дня (UTC) нових угод немає.
+* Денний ліміт збитку: якщо за день (UTC) депозит упав на 3%, нових угод до завтра немає.
+  Відкриті позиції НЕ продаються примусово — продаж усього на спільній просадці фіксував збитки.
 * Входить лише за свіжим сигналом, а не в угоду, що вже триває.
 """
 import csv
@@ -24,11 +26,21 @@ from .strategies import STRATEGIES, signal
 STATE = Path("docs/data/portfolio.json")
 TRADES_CSV = Path("data/portfolio_trades.csv")
 DEPOSIT = 10_000.0
-RISK = 0.01
 ATR_N = 24
-STOP_ATR = 10.0   # лише аварійний стоп: тісний стоп (2.5) вибивав стратегії відскоку на самому дні
-MAX_POS = 0.15
-DAY_LIMIT = 0.03
+# Правила портфеля. stop_atr/risk = None означає: стоп фіксований у відсотках, розмір — фіксована частка.
+RULES = {"stop_pct": 0.15, "stop_atr": None, "risk": None, "max_pos": 0.10,
+         "day_limit": 0.03, "liquidate_on_limit": False}
+
+
+def stop_distance(atr: float, price: float, rules: dict = RULES) -> float:
+    return rules["stop_atr"] * atr / price if rules["stop_atr"] else rules["stop_pct"]
+
+
+def position_size(eq: float, cash: float, stop_dist: float, rules: dict = RULES) -> float:
+    cap = eq * rules["max_pos"]
+    if rules["risk"]:
+        cap = min(cap, eq * rules["risk"] / stop_dist)
+    return min(cap, cash)
 MIN_ORDER = 20.0
 HISTORY_MAX = 3000
 RECENT_TRADES = 300
@@ -109,7 +121,7 @@ def step(market: dict, bt: dict, now):
     today = now.date().isoformat()
     if not st["day"] or st["day"]["date"] != today:
         st["day"] = {"date": today, "start_equity": round(eq, 2), "halted": False}
-    if not st["day"]["halted"] and eq <= st["day"]["start_equity"] * (1 - DAY_LIMIT):
+    if not st["day"]["halted"] and eq <= st["day"]["start_equity"] * (1 - RULES["day_limit"]):
         st["day"]["halted"] = True
     halted = st["day"]["halted"]
 
@@ -126,15 +138,15 @@ def step(market: dict, bt: dict, now):
         if sig == 0:
             st["armed"][pid] = True
         if pid in st["positions"]:
-            if tradable and (sig == 0 or halted):
+            if tradable and (sig == 0 or (halted and RULES["liquidate_on_limit"])):
                 sell(pid, live, "limit" if halted and sig == 1 else "signal" if pid in selected else "dropped")
         elif sig == 1 and st["armed"].get(pid) and not halted and tradable:
             atr = _atr(df)
-            stop_dist = STOP_ATR * atr / live
+            stop_dist = stop_distance(atr, live)
             if not (0 < stop_dist < 1):
                 continue
             eq = equity()
-            size = min(eq * RISK / stop_dist, eq * MAX_POS, st["cash"])
+            size = position_size(eq, st["cash"], stop_dist)
             if size < MIN_ORDER:
                 continue
             fee = size * COSTS[ASSETS[asset][0]]
@@ -159,7 +171,7 @@ def step(market: dict, bt: dict, now):
         selected=[{"asset": pid.split("|")[0], "strategy": pid.split("|")[1],
                    "name": STRATEGIES[pid.split("|")[1]]["name"],
                    "class_name": CLASS_NAMES[ASSETS[pid.split("|")[0]][0]]} for pid in sorted(selected)],
-        rules={"risk": RISK, "stop_atr": STOP_ATR, "atr_n": ATR_N, "max_pos": MAX_POS, "day_limit": DAY_LIMIT},
+        rules=RULES,
     )
     st["history"].append([int(now.timestamp() * 1000), st["equity"]])
     del st["history"][:-HISTORY_MAX]
