@@ -34,6 +34,23 @@
   .beat { font-weight:700; text-decoration:underline; text-decoration-color:var(--green); }
   .chartbox { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-top:14px; height:380px; }
   .hidden { display:none; }
+  .hero { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; text-align:center; }
+  .hero .big { font-size:40px; font-weight:700; margin:4px 0; }
+  .hero .delta { font-size:20px; font-weight:600; }
+  .verdict { background:#1d2230; border-radius:12px; padding:14px 16px; margin:14px 0; font-size:15px; line-height:1.5; }
+  .list { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 14px; border-bottom:1px solid var(--line); }
+  .item:last-child { border-bottom:none; }
+  .item .t { font-weight:600; } .item .s { color:var(--muted); font-size:12px; margin-top:2px; }
+  .item .v { text-align:right; font-weight:600; white-space:nowrap; }
+  .empty { padding:14px; color:var(--muted); }
+  .lead { color:var(--muted); margin:4px 0 12px; }
+  @media (max-width: 640px) {
+    header { padding:14px 14px 4px; } main { padding:0 14px 30px; }
+    .tabs { overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; } .tabs::-webkit-scrollbar { display:none; } .tabs button { white-space:nowrap; padding:7px 11px; }
+    .cards { grid-template-columns:1fr 1fr; } .card b { font-size:18px; }
+    .chartbox { height:260px; }
+  }
   td small { display:block; font-weight:400; color:var(--muted); text-decoration:none; }
   td.dead { opacity:.35; }
   .tag { font-size:11px; padding:1px 6px; border-radius:4px; background:#2a3142; color:var(--muted); }
@@ -42,16 +59,37 @@
 <body>
 <header>
   <h1>TradeSim</h1>
-  <div class="muted">Перевірка торгових стратегій на годинних свічках: акції, сировина, форекс. Версія 2. Без реальних грошей.</div>
+  <div class="muted">Торговий бот на віртуальні гроші. Акції США, сировина, валюти.</div>
   <div class="tabs">
-    <button data-tab="bt" class="on">Бектест (історія)</button>
-    <button data-tab="paper">Окремі рахунки (наживо)</button>
-    <button data-tab="port">Один депозит (наживо)</button>
-    <button data-tab="help">Як читати</button>
+    <button data-tab="home" class="on">Головне</button>
+    <button data-tab="port">Усі угоди</button>
+    <button data-tab="bt">Перевірка на історії</button>
+    <button data-tab="paper">Тест стратегій</button>
+    <button data-tab="help">Як це працює</button>
   </div>
 </header>
 <main>
-<section id="tab-bt">
+<section id="tab-home">
+  <div class="hero">
+    <div class="muted">Віртуальний депозит бота</div>
+    <div class="big" id="h-eq">…</div>
+    <div class="delta" id="h-pnl"></div>
+    <div class="muted small" id="h-since"></div>
+  </div>
+  <div class="verdict" id="h-verdict">Завантаження…</div>
+  <div class="cards" id="h-cards"></div>
+  <div class="chartbox"><canvas id="h-chart"></canvas></div>
+  <h2>Що бот тримає зараз</h2>
+  <div class="list" id="h-pos"></div>
+  <h2>Останні угоди</h2>
+  <div class="list" id="h-trades"></div>
+  <h2>А що на історії?</h2>
+  <div class="verdict" id="h-bt"></div>
+  <p class="muted small" id="h-status"></p>
+</section>
+
+<section id="tab-bt" class="hidden">
+  <p class="lead">Тут бот «торгує» на минулих даних, щоб перевірити, чи заробив би він. Найважливіше — перший графік.</p>
   <div class="muted small" id="bt-meta">Завантаження…</div>
   <div id="pb" class="hidden">
     <h2>Чи заробив би бот: портфель «Один депозит» на історії</h2>
@@ -74,6 +112,7 @@
 </section>
 
 <section id="tab-paper" class="hidden">
+  <p class="lead">Це окремий експеримент: кожна стратегія торгує своїми $1000 на кожному активі (96 віртуальних рахунків), щоб було видно, яка стратегія працює, а яка ні. Справжній бот — на вкладці «Головне».</p>
   <div class="muted small" id="p-meta">Завантаження…</div>
   <div class="cards" id="p-cards"></div>
   <div class="filters" id="p-filters"></div>
@@ -86,6 +125,7 @@
 </section>
 
 <section id="tab-port" class="hidden">
+  <p class="lead">Усе, що робить бот: позиції, угоди і правила.</p>
   <div class="muted small" id="f-meta">Завантаження…</div>
   <div class="cards" id="f-cards"></div>
   <div class="note" id="f-rules"></div>
@@ -98,6 +138,7 @@
 
 <section id="tab-help" class="hidden">
   <div class="note">
+    <p><b>Коротко.</b> Бот щогодини дивиться на графіки цін акцій США, сировини і валют. Коли ціна різко просіла, він «купує» на 10% віртуального депозиту ($10 000), а коли ціна відновилась — «продає». Реальних грошей немає. Мета — за місяць-два побачити, чи заробляє він більше, ніж якби гроші просто лежали в фонді S&P 500 (SPY).</p>
     <p><b>Версія 2 (з 2 січня 2027).</b> Крипту прибрано, трендові стратегії (EMA, MACD, пробій) прибрано — за 6 тижнів наживо і в бектестах вони програвали. Лишились стратегії «на відскок», які трохи заробляли, плюс дві нові з фільтром тренду й обмеженням часу в угоді. Активів більше: 14 акцій і фондів США, 4 види сировини, 6 валютних пар. Результати версії 1 лежать в архіві (docs/data/archive): −6,6% за 6 тижнів, з них комісії $1 057.</p>
     <p><b>Головна перевірка — бектест портфеля.</b> Бот із тими самими правилами, що й наживо (один депозит, 10% на позицію, аварійний стоп-лос, денний ліміт), проганяється по останніх ~11 місяцях історії. На кожному відрізку він торгує лише тими стратегіями, які пройшли відбір на даних ДО цього відрізку, і з параметрами, підібраними теж лише на минулих даних. Тобто кожне рішення бот міг ухвалити в той момент наживо.</p>
     <p><b>Walk-forward.</b> Перші 40% періоду — лише для навчання. Решта 60% поділена на 4 відрізки з однаковими датами для всіх активів. Таблиця окремих стратегій показує склеєний результат усіх чотирьох.</p>
@@ -138,7 +179,7 @@ function lineChart(id, datasets) {
       elements:{point:{radius:0}, line:{borderWidth:1.6}} }
   });
 }
-const TABS = ["bt","paper","port","help"];
+const TABS = ["home","bt","paper","port","help"];
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
   TABS.forEach(t => $("tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
@@ -351,11 +392,58 @@ function showPort(d) {
   $("f-trades").innerHTML = th + "</tbody>";
 }
 
+// ---------- Головне ----------
+function showHome(bt, p, f) {
+  const names = {};
+  if (bt) bt.assets[0].strategies.forEach(s => names[s.key] = s.name);
+  const sname = k => names[k] || k;
+  const time = s => new Date(s).toLocaleString("uk-UA", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
+  if (!f) { $("h-verdict").textContent = "Бот ще не запускався."; return; }
+  const pnl = f.equity - f.deposit, days = (new Date(f.last_run) - new Date(f.started)) / 864e5;
+  $("h-eq").textContent = money(f.equity);
+  $("h-pnl").innerHTML = `<span class="${cls(pnl)}">${pnl === 0 ? "±$0" : signed(pnl)} (${pct(f.return, 2)})</span>`;
+  $("h-since").textContent = `стартував з ${money(f.deposit)} ${new Date(f.started).toLocaleDateString("uk-UA", {day:"numeric", month:"long"})} · ${span(f.started, f.last_run)} тому`;
+  const spy = p && p.assets.SPY ? p.assets.SPY.buy_hold : null;
+  const pos = Object.values(f.positions);
+  let v = pnl > 0.5 ? `Бот зараз <b class="pos">у плюсі на ${money(pnl)}</b>.` : pnl < -0.5 ? `Бот зараз <b class="neg">у мінусі на ${money(-pnl)}</b>.` :
+          f.trades.length ? "Бот поки що при своїх." : "Бот ще не зробив жодної угоди: чекає, коли якась ціна різко просяде.";
+  if (spy != null) v += ` Якби ці ${money(f.deposit)} просто лежали в S&P 500, зараз було б <b class="${cls(spy)}">${money(f.deposit * (1 + spy))}</b> (${pct(spy, 2)}).`;
+  v += days < 21 ? ` <span class="muted">Минуло лише ${span(f.started, f.last_run)} — для висновків треба хоча б місяць.</span>` : "";
+  $("h-verdict").innerHTML = v;
+  const sells = f.trades.filter(t => t.side === "SELL");
+  $("h-cards").innerHTML = [
+    ["Закритих угод", f.closed],
+    ["З них у плюсі", f.closed ? `${f.wins} <span class="muted small">(${Math.round(f.wins/f.closed*100)}%)</span>` : "—"],
+    ["Зараз у позиціях", `${pos.length} <span class="muted small">${money(f.equity - f.cash)}</span>`],
+    ["Комісії", `<span class="neg">${money(f.fees)}</span>`],
+  ].map(card).join("");
+  lineChart("h-chart", [{label:"Депозит бота, $", data:f.history.map(([x,y]) => ({x,y})), borderColor:COLORS[0]}]);
+  $("h-pos").innerHTML = pos.length ? pos.map(x => `<div class="item"><div><div class="t">${x.asset} <span class="muted small">${(p && p.assets[x.asset] || {}).name || ""}</span></div>
+      <div class="s">купив ${time(x.entry_time)} за ${(+x.entry_price).toLocaleString("uk-UA", {maximumFractionDigits: x.entry_price < 10 ? 4 : 2})} · вкладено ${money(x.cost_basis)} · ${sname(x.strategy)}</div></div>
+      <div class="v ${cls(x.pnl)}">${pct(x.pnl, 2)}<div class="s">${signed(x.value - x.cost_basis)}</div></div></div>`).join("")
+    : `<div class="empty">Нічого. Усі ${money(f.cash)} у грошах.</div>`;
+  $("h-trades").innerHTML = f.trades.length ? [...f.trades].reverse().slice(0, 10).map(t => t.side === "BUY"
+      ? `<div class="item"><div><div class="t">Купив ${t.asset}</div><div class="s">${time(t.time)} · ${sname(t.strategy)}</div></div><div class="v">${money(+t.value)}</div></div>`
+      : `<div class="item"><div><div class="t">Продав ${t.asset}</div><div class="s">${time(t.time)} · ${t.reason}</div></div><div class="v ${cls(+t.pnl_usd)}">${signed(+t.pnl_usd)}<div class="s">${pct(+t.pnl, 2)}</div></div></div>`).join("")
+    : `<div class="empty">Угод ще не було.</div>`;
+  if (bt && bt.portfolio) {
+    const m = bt.portfolio.metrics, b = bt.portfolio.benchmarks;
+    $("h-bt").innerHTML = `Ми прогнали цього ж бота по останніх ${Math.round(m.days / 30)} місяцях історії. Результат: <b class="${cls(m.return)}">${money(bt.portfolio.deposit)} → ${money(m.final)} (${pct(m.return, 1)})</b>. ` +
+      `Просто тримати S&P 500 за той самий час: <b class="${cls(b.spy)}">${pct(b.spy, 1)}</b>. ` +
+      (m.return > b.spy ? "На історії бот був кращий за звичайне тримання фонду." : "Тобто на історії бот <b>не був кращий</b> за звичайне тримання фонду. Тому зараз перевіряємо його наживо, перш ніж думати про реальні гроші.");
+  }
+  const ny = new Date(new Date(f.last_run).toLocaleString("en-US", {timeZone: "America/New_York"}));
+  const mins = ny.getHours() * 60 + ny.getMinutes(), open = ny.getDay() > 0 && ny.getDay() < 6 && mins >= 570 && mins < 960;
+  $("h-status").innerHTML = `Оновлено ${time(f.last_run)}. Бот перевіряє ринок щогодини. ` +
+    (open ? "Біржа США зараз відкрита." : "Біржа США зараз закрита (працює в будні з 16:30 до 23:00 за Києвом), тож угод з акціями немає.");
+}
+
 const get = f => fetch(`data/${f}.json?` + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
 Promise.all([get("backtest"), get("paper"), get("portfolio")]).then(([bt, p, f]) => {
   if (bt && bt.groups) showBt(bt); else $("bt-meta").textContent = "Бектест ще не запускався.";
   if (p) showPaper(p); else $("p-meta").textContent = "Паперова торгівля ще не запускалась.";
   if (f) showPort(f); else $("f-meta").textContent = "Портфель ще не запускався.";
+  showHome(bt, p, f);
 });
 </script>
 </body>
